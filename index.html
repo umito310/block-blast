@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>Block Blast</title>
     <style>
         * { box-sizing: border-box; }
@@ -104,7 +105,7 @@
             width: 180px; height: 180px;
             display: flex; align-items: center; justify-content: center;
         }
-        .piece { display: grid; gap: 2px; cursor: grab; user-select: none; }
+        .piece { display: grid; gap: 2px; cursor: grab; user-select: none; touch-action: none; }
         .piece-cell {
             width: 40px; height: 40px;
             border-radius: 4px;
@@ -372,7 +373,8 @@
                 });
                 pieceEl.style.gridTemplateColumns = `repeat(${shape[0].length}, 40px)`;
                 pieceEl.style.gridTemplateRows    = `repeat(${shape.length}, 40px)`;
-                pieceEl.addEventListener('mousedown', (e) => handlePieceMouseDown(e, i, pieceEl));
+                pieceEl.addEventListener('mousedown',  (e) => handlePieceMouseDown(e, i, pieceEl));
+                pieceEl.addEventListener('touchstart', (e) => handlePieceTouchStart(e, i, pieceEl), { passive: false });
                 slot.appendChild(pieceEl);
                 piecesEl.appendChild(slot);
             }
@@ -387,16 +389,15 @@
         }
 
         // ────────────────────────────────
-        //  Drag & drop
+        //  Drag & drop (mouse + touch)
         // ────────────────────────────────
-        function handlePieceMouseDown(e, idx, pieceEl) {
-            e.preventDefault();
+        function startDrag(clientX, clientY, idx, pieceEl) {
             const shape = currentPieces[idx];
             if (!shape) return;
 
             const rect = pieceEl.getBoundingClientRect();
-            const grabX = e.clientX - rect.left;
-            const grabY = e.clientY - rect.top;
+            const grabX = clientX - rect.left;
+            const grabY = clientY - rect.top;
 
             const ghost = pieceEl.cloneNode(true);
             ghost.style.position      = 'fixed';
@@ -404,15 +405,27 @@
             ghost.style.opacity       = '0.85';
             ghost.style.zIndex        = '1000';
             ghost.style.cursor        = 'grabbing';
-            ghost.style.left          = (e.clientX - grabX) + 'px';
-            ghost.style.top           = (e.clientY - grabY) + 'px';
+            ghost.style.left          = (clientX - grabX) + 'px';
+            ghost.style.top           = (clientY - grabY) + 'px';
             document.body.appendChild(ghost);
 
             pieceEl.style.opacity = '0.3';
             dragging = { idx, shape, ghost, grabX, grabY, pieceEl };
+        }
 
+        function handlePieceMouseDown(e, idx, pieceEl) {
+            e.preventDefault();
+            startDrag(e.clientX, e.clientY, idx, pieceEl);
             document.addEventListener('mousemove', handleMouseMove);
             document.addEventListener('mouseup',   handleMouseUp);
+        }
+
+        function handlePieceTouchStart(e, idx, pieceEl) {
+            e.preventDefault();
+            const t = e.touches[0];
+            startDrag(t.clientX, t.clientY, idx, pieceEl);
+            document.addEventListener('touchmove', handleTouchMove, { passive: false });
+            document.addEventListener('touchend',  handleTouchEnd);
         }
 
         function getGridSnap(clientX, clientY) {
@@ -427,6 +440,16 @@
             dragging.ghost.style.left = (e.clientX - dragging.grabX) + 'px';
             dragging.ghost.style.top  = (e.clientY - dragging.grabY) + 'px';
             const { row, col } = getGridSnap(e.clientX, e.clientY);
+            updateHighlightPreview(dragging.shape, row, col);
+        }
+
+        function handleTouchMove(e) {
+            if (!dragging) return;
+            e.preventDefault();
+            const t = e.touches[0];
+            dragging.ghost.style.left = (t.clientX - dragging.grabX) + 'px';
+            dragging.ghost.style.top  = (t.clientY - dragging.grabY) + 'px';
+            const { row, col } = getGridSnap(t.clientX, t.clientY);
             updateHighlightPreview(dragging.shape, row, col);
         }
 
@@ -448,12 +471,8 @@
             }
         }
 
-        async function handleMouseUp(e) {
-            if (!dragging) return;
-            document.removeEventListener('mousemove', handleMouseMove);
-            document.removeEventListener('mouseup',   handleMouseUp);
-
-            const { row, col } = getGridSnap(e.clientX, e.clientY);
+        async function finishDrop(clientX, clientY) {
+            const { row, col } = getGridSnap(clientX, clientY);
             const { idx, shape, pieceEl } = dragging;
             const color = currentPieceColors[idx];
 
@@ -481,6 +500,21 @@
             } else {
                 pieceEl.style.opacity = '1';
             }
+        }
+
+        async function handleMouseUp(e) {
+            if (!dragging) return;
+            document.removeEventListener('mousemove', handleMouseMove);
+            document.removeEventListener('mouseup',   handleMouseUp);
+            await finishDrop(e.clientX, e.clientY);
+        }
+
+        async function handleTouchEnd(e) {
+            if (!dragging) return;
+            document.removeEventListener('touchmove', handleTouchMove);
+            document.removeEventListener('touchend',  handleTouchEnd);
+            const t = e.changedTouches[0];
+            await finishDrop(t.clientX, t.clientY);
         }
 
         // ────────────────────────────────
