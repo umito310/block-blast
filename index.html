@@ -16,6 +16,10 @@
             margin: 0;
             background-color: #f0f0f0;
             transition: background-color 0.3s;
+            overflow-x: hidden;
+        }
+        @media (max-width: 620px) {
+            body { align-items: flex-start; padding-top: 8px; }
         }
         body.fever { animation: feverBg 1s linear infinite; }
         @keyframes feverBg {
@@ -28,7 +32,7 @@
             100% { background-color: #ff6b6b; }
         }
 
-        #game { text-align: center; }
+        #game { text-align: center; transform-origin: top center; }
 
         #score-area {
             display: flex;
@@ -429,9 +433,13 @@
         }
 
         function getGridSnap(clientX, clientY) {
-            const rect = document.getElementById('grid').getBoundingClientRect();
-            const col = Math.round((clientX - dragging.grabX - rect.left  - GRID_PADDING) / (CELL_SIZE + CELL_GAP));
-            const row = Math.round((clientY - dragging.grabY - rect.top   - GRID_PADDING) / (CELL_SIZE + CELL_GAP));
+            // Use actual visual cell positions so this works at any scale
+            const cells = document.querySelectorAll('#grid .cell');
+            const r0 = cells[0].getBoundingClientRect(); // cell (0,0)
+            const r1 = cells[1].getBoundingClientRect(); // cell (0,1)
+            const step = r1.left - r0.left; // visual cell + gap width
+            const col = Math.round((clientX - dragging.grabX - r0.left) / step);
+            const row = Math.round((clientY - dragging.grabY - r0.top)  / step);
             return { row, col };
         }
 
@@ -886,8 +894,19 @@
             generatePieces();
         }
 
+        // ────────────────────────────────
+        //  Responsive scaling
+        // ────────────────────────────────
+        function updateGameScale() {
+            const NATURAL_WIDTH = 580; // width of 3-slot piece area
+            const scale = Math.min(1, window.innerWidth / NATURAL_WIDTH);
+            document.getElementById('game').style.transform = `scale(${scale})`;
+        }
+        window.addEventListener('resize', updateGameScale);
+
         initGrid();
         generatePieces();
+        updateGameScale();
     </script>
 </body>
 </html>
